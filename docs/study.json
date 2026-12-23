@@ -1,0 +1,46 @@
+{
+  "Before: trained on the first fleet only": {
+    "FD001": {
+      "rmse": 12.47971446954143,
+      "mae": 9.494600636959076,
+      "nasa_score": 232.32478626048805,
+      "nasa_score_per_engine": 2.3232478626048807,
+      "engines": 100,
+      "engines_due": 25,
+      "due_found": 22,
+      "false_alerts": 0
+    },
+    "FD002": {
+      "rmse": 47.85007319921961,
+      "mae": 39.413961373701056,
+      "nasa_score": 271031.39073254145,
+      "nasa_score_per_engine": 1046.4532460715886,
+      "engines": 259,
+      "engines_due": 61,
+      "due_found": 0,
+      "false_alerts": 0
+    }
+  },
+  "After: trained on both fleets": {
+    "FD001": {
+      "rmse": 12.340528954623867,
+      "mae": 9.12173198223114,
+      "nasa_score": 251.8019434317259,
+      "nasa_score_per_engine": 2.518019434317259,
+      "engines": 100,
+      "engines_due": 25,
+      "due_found": 21,
+      "false_alerts": 0
+    },
+    "FD002": {
+      "rmse": 13.762539436854178,
+      "mae": 9.880897018439981,
+      "nasa_score": 868.026087821075,
+      "nasa_score_per_engine": 3.351452076529247,
+      "engines": 259,
+      "engines_due": 61,
+      "due_found": 59,
+      "false_alerts": 4
+    }
+  }
+}

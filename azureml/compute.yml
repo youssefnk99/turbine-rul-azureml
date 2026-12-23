@@ -1,0 +1,10 @@
+$schema: https://azuremlschemas.azureedge.net/latest/amlCompute.schema.json
+name: cpu-cluster
+type: amlcompute
+size: Standard_DS2_v2
+# Zero machines between two trainings, so nothing is billed.
+min_instances: 0
+max_instances: 1
+idle_time_before_scale_down: 300
+identity:
+  type: system_assigned

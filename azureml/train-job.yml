@@ -1,0 +1,24 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+type: command
+experiment_name: turbine-rul-train
+description: Choose, train and test the remaining useful life model
+code: ../src
+command: >-
+  python -m turbine_rul.train
+  --data-dir ${{inputs.data}}
+  --fleets ${{inputs.fleets}}
+  --out ${{outputs.release}}
+inputs:
+  data:
+    type: uri_folder
+    path: azureml:cmapss@latest
+  fleets: FD001
+outputs:
+  release:
+    type: uri_folder
+environment:
+  image: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04:latest
+  conda_file: conda.yml
+compute: azureml:cpu-cluster
+limits:
+  timeout: 3600

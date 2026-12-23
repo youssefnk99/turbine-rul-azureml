@@ -1,0 +1,7 @@
+-r requirements.txt
+azure-ai-ml==1.36.0
+azure-identity
+pytest
+ruff
+pyyaml
+matplotlib

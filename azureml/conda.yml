@@ -1,0 +1,16 @@
+name: turbine-rul
+channels: [conda-forge]
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      # Same list as requirements.txt. A test checks that they stay equal.
+      - mlflow==2.16.2
+      - azureml-mlflow==1.62.0.post7
+      - xgboost==2.1.1
+      - scikit-learn==1.5.2
+      - pandas==2.2.3
+      - numpy==1.26.4
+      - scipy==1.13.1
+      - pyarrow==17.0.0
+      - setuptools<81

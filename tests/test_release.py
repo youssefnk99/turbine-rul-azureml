@@ -1,0 +1,220 @@
+"""Release logic against a fake workspace. No Azure account is needed."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+from azure.core.exceptions import ResourceNotFoundError
+
+from turbine_rul import cloud, gate, rollout
+
+GOOD = [
+    {"unit": 1, "cycle": 192, "rul": 3.0, "plan_maintenance": True},
+    {"unit": 2, "cycle": 30, "rul": 121.0, "plan_maintenance": False},
+]
+WRONG = [{**GOOD[0], "plan_maintenance": False}, GOOD[1]]
+PASSING = {"rmse": 12.5, "engines_due": 25, "due_found": 22}
+
+
+class Done:
+    def __init__(self, value=None):
+        self.value = value
+
+    def result(self):
+        return self.value
+
+
+class FakeAzure:
+    def __init__(self, traffic=None, answers=None, evaluation=None, live_tags=None):
+        self.traffic = traffic
+        self.answers = answers or {}
+        self.evaluation = evaluation
+        self.live_tags = live_tags or {}
+        self.history, self.deployed, self.deleted, self.registered = [], [], [], []
+        self.invocations = 0
+        self.network = "Active"
+        self.clusters = []
+        self.workspace_name = "mlw"
+        self.workspaces = SimpleNamespace(get=self._workspace)
+        self.compute = SimpleNamespace(
+            get=self._cluster,
+            begin_create_or_update=lambda c: (self.clusters.append(c.name), Done(c))[1],
+        )
+        self.jobs = SimpleNamespace(
+            create_or_update=self._submit,
+            stream=lambda name: None,
+            get=lambda name: SimpleNamespace(status="Completed"),
+            download=self._download,
+        )
+        self.models = SimpleNamespace(
+            create_or_update=self._register,
+            get=lambda name, version: SimpleNamespace(tags=self.live_tags),
+        )
+        self.online_endpoints = SimpleNamespace(
+            get=self._endpoint, begin_create_or_update=self._save_endpoint, invoke=self._invoke
+        )
+        self.online_deployments = SimpleNamespace(
+            get=lambda name, endpoint_name: SimpleNamespace(model="azureml:turbine-rul:4"),
+            begin_create_or_update=lambda d: (self.deployed.append(d), Done(d))[1],
+            begin_delete=lambda name, endpoint_name: (self.deleted.append(name), Done())[1],
+        )
+
+    def _workspace(self, name):
+        status = SimpleNamespace(status=self.network)
+        return SimpleNamespace(managed_network=SimpleNamespace(status=status))
+
+    def _cluster(self, name):
+        if name not in self.clusters:
+            raise ResourceNotFoundError("no cluster")
+
+    def _submit(self, job):
+        self.job = job
+        return SimpleNamespace(name="job-1")
+
+    def _download(self, name, download_path, output_name):
+        folder = Path(download_path) / "named-outputs" / output_name
+        folder.mkdir(parents=True)
+        (folder / "evaluation.json").write_text(json.dumps(self.evaluation))
+
+    def _register(self, model):
+        self.registered.append(model)
+        return SimpleNamespace(version="5")
+
+    def _endpoint(self, name):
+        if self.traffic is None:
+            raise ResourceNotFoundError("no endpoint")
+        return SimpleNamespace(name=name, traffic=dict(self.traffic))
+
+    def _save_endpoint(self, endpoint):
+        self.traffic = dict(endpoint.traffic or {})
+        self.history.append(self.traffic)
+        return Done(endpoint)
+
+    def _invoke(self, endpoint_name, deployment_name, request_file):
+        self.invocations += 1
+        answer = self.answers.get(self.invocations, GOOD)
+        if isinstance(answer, Exception):
+            raise answer
+        return json.dumps(answer)
+
+
+def roll(client):
+    return rollout.roll_out(
+        client, "rul", lambda slot: SimpleNamespace(name=slot), Path("r.json"), pause=0
+    )
+
+
+def test_first_deployment_takes_all_the_traffic():
+    client = FakeAzure(traffic={})
+    assert roll(client) == "blue"
+    assert client.history == [{"blue": 100}] and client.deleted == []
+
+
+def test_replacement_goes_step_by_step_then_removes_the_old_slot():
+    client = FakeAzure(traffic={"blue": 100})
+    assert roll(client) == "green"
+    assert client.history == [{"green": 10, "blue": 90}, {"green": 50, "blue": 50}, {"green": 100}]
+    assert client.deleted == ["blue"]
+
+
+def test_wrong_decision_never_receives_traffic():
+    client = FakeAzure(traffic={"green": 100}, answers={1: WRONG})
+    with pytest.raises(rollout.RolloutError):
+        roll(client)
+    assert client.history == [{"green": 100}] and client.deleted == []
+
+
+def test_failure_at_half_traffic_goes_back_to_the_old_model():
+    client = FakeAzure(traffic={"blue": 100}, answers={3: ConnectionError("timeout")})
+    with pytest.raises(rollout.RolloutError, match="traffic stays on blue"):
+        roll(client)
+    assert client.traffic == {"blue": 100} and client.deleted == []
+
+
+def test_answer_encoded_twice_is_understood():
+    rollout.check_answer(json.dumps(json.dumps(GOOD)))
+
+
+def test_gate():
+    assert gate.refusals({"FD001": PASSING}) == []
+    assert gate.refusals({"FD001": {**PASSING, "rmse": 14.5}})
+    assert gate.refusals({"FD001": {**PASSING, "due_found": 15}})
+    assert gate.refusals({"FD001": PASSING}, live={"FD001": 11.0})
+    assert gate.refusals({"FD001": PASSING}, live={"FD001": 12.4}) == []
+    # A model that forgets a fleet it serves today must not replace the live one.
+    assert gate.refusals({"FD001": PASSING}, live={"FD001": 12.5, "FD002": 13.0})
+    assert gate.refusals({"FD009": PASSING})
+
+
+def evaluation(**changes):
+    return {"model": "xgboost", "test": {"FD001": {**PASSING, **changes}}}
+
+
+def test_release_from_an_empty_workspace():
+    client = FakeAzure(traffic=None, evaluation=evaluation())
+    assert cloud.release(client, ["FD001"], pause=0) == "blue"
+    model = client.registered[0]
+    assert model.path == "azureml://jobs/job-1/outputs/release/paths/model"
+    assert model.tags == {"training_job": "job-1", "rmse_FD001": "12.500"}
+    assert client.traffic == {"blue": 100}
+    assert client.clusters == ["cpu-cluster"]
+
+
+def test_release_stops_when_the_network_is_not_ready():
+    client = FakeAzure(traffic=None, evaluation=evaluation())
+    client.network = "Inactive"
+    with pytest.raises(SystemExit, match="managed network"):
+        cloud.release(client, ["FD001"], pause=0)
+    assert client.clusters == [] and client.registered == []
+
+
+def test_refused_model_is_neither_registered_nor_deployed():
+    client = FakeAzure(
+        traffic={"blue": 100}, evaluation=evaluation(rmse=13.5), live_tags={"rmse_FD001": "12.5"}
+    )
+    assert cloud.release(client, ["FD001"], pause=0) is None
+    assert client.registered == [] and client.deployed == [] and client.history == []
+
+
+def test_azure_definitions_follow_the_official_schemas():
+    from azure.ai.ml import (
+        load_batch_endpoint,
+        load_job,
+        load_online_deployment,
+        load_online_endpoint,
+    )
+
+    train = load_job("azureml/train-job.yml")
+    assert "turbine_rul.train" in train.command
+    assert load_job("azureml/drift-job.yml").outputs["report"].type == "uri_folder"
+    assert load_online_endpoint("azureml/online-endpoint.yml").auth_mode == "aad_token"
+    assert load_online_deployment("azureml/online-deployment.yml").instance_count == 1
+    assert load_batch_endpoint("azureml/batch-endpoint.yml").name == "turbine-rul-batch"
+    assert cloud.batch_deployment("rul-batch").settings.mini_batch_size == 1
+
+
+def test_a_replacement_fits_in_a_small_subscription():
+    """New subscriptions often stop at 6 cores for one family of machines."""
+    from math import ceil
+
+    from azure.ai.ml import load_compute, load_online_deployment
+
+    cores = {"standard_ds1_v2": 1, "standard_ds2_v2": 2}
+    training = load_compute("azureml/compute.yml")
+    slot = load_online_deployment("azureml/online-deployment.yml")
+    # Azure reserves 20 % more machines than requested for an online deployment.
+    per_slot = ceil(1.2 * slot.instance_count) * cores[slot.instance_type.lower()]
+    total = training.max_instances * cores[training.size.lower()] + 2 * per_slot
+    assert total <= 6
+
+
+def test_cloud_and_local_use_the_same_packages():
+    conda = yaml.safe_load(Path("azureml/conda.yml").read_text())["dependencies"][-1]["pip"]
+    local = [
+        line.strip()
+        for line in Path("requirements.txt").read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+    assert conda == local

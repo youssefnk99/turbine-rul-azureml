@@ -1,0 +1,13 @@
+data/
+release/
+mlruns/
+outputs/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.terraform/
+.terraform.lock.hcl
+*.tfstate*
+*.tfvars

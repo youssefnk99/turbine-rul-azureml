@@ -1,0 +1,28 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+type: command
+experiment_name: turbine-rul-drift
+description: Compare a fleet with the training data of the live model
+code: ../src
+command: >-
+  python -m turbine_rul.drift
+  --data ${{inputs.data}}/${{inputs.file}}
+  --reference ${{inputs.reference}}/drift_reference.json
+  --out ${{outputs.report}}/drift_report.json
+inputs:
+  data:
+    type: uri_folder
+    path: azureml:cmapss@latest
+  file: test_FD001.txt
+  reference:
+    type: uri_folder
+    # Replaced by the output folder of the job that trained the live model.
+    path: azureml:cmapss@latest
+outputs:
+  report:
+    type: uri_folder
+environment:
+  image: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04:latest
+  conda_file: conda.yml
+compute: azureml:cpu-cluster
+limits:
+  timeout: 1800

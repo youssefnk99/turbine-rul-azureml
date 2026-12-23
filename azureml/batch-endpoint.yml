@@ -1,0 +1,4 @@
+$schema: https://azuremlschemas.azureedge.net/latest/batchEndpoint.schema.json
+name: turbine-rul-batch
+description: Remaining useful life of a whole fleet
+auth_mode: aad_token

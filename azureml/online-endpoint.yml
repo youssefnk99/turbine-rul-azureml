@@ -1,0 +1,4 @@
+$schema: https://azuremlschemas.azureedge.net/latest/managedOnlineEndpoint.schema.json
+name: turbine-rul
+description: Remaining useful life of turbofan engines
+auth_mode: aad_token
