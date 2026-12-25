@@ -75,6 +75,10 @@ class FakeAzure:
             begin_create_or_update=lambda d: (self.deployed.append(d), Done(d))[1],
             begin_delete=lambda name, endpoint_name: (self.deleted.append(name), Done())[1],
             get_logs=lambda name, endpoint_name, lines: f"log of {name}",
+            list=lambda endpoint_name: [
+                SimpleNamespace(name=s, provisioning_state=State.SUCCEEDED, model="turbine-rul:4")
+                for s in self.traffic
+            ],
         )
 
     def _workspace(self, name):
@@ -160,6 +164,12 @@ def test_failure_at_half_traffic_goes_back_to_the_old_model():
     with pytest.raises(rollout.RolloutError, match="traffic stays on blue"):
         roll(client)
     assert client.traffic == {"blue": 100} and client.deleted == []
+
+
+def test_status_shows_each_slot(capsys):
+    cloud.status(FakeAzure(traffic={"blue": 90, "green": 10}))
+    shown = capsys.readouterr().out
+    assert "blue: Succeeded, model turbine-rul:4" in shown and "log of green" in shown
 
 
 def test_answer_encoded_twice_is_understood():

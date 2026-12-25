@@ -3,6 +3,7 @@
 python -m turbine_rul.cloud release --fleets FD001
 python -m turbine_rul.cloud drift --fleet FD002
 python -m turbine_rul.cloud batch --fleet FD001
+python -m turbine_rul.cloud status
 python -m turbine_rul.cloud teardown
 """
 
@@ -235,6 +236,16 @@ def batch(client, fleet: str) -> str:
     return job.name
 
 
+def status(client) -> None:
+    """Print the state of each slot, its share of the traffic and its last log lines."""
+    name = endpoint_name()
+    endpoint = client.online_endpoints.get(name)
+    print(f"{name}: {text(endpoint.provisioning_state)}, traffic {endpoint.traffic}")
+    for slot in client.online_deployments.list(endpoint_name=name):
+        print(f"{slot.name}: {text(slot.provisioning_state)}, model {slot.model}")
+        print(rollout.container_log(client, name, slot.name))
+
+
 def teardown(client) -> None:
     """Delete the online endpoint, the main cost when nothing is running."""
     client.online_endpoints.begin_delete(name=endpoint_name()).result()
@@ -247,6 +258,7 @@ def main() -> None:
     commands.add_parser("release").add_argument("--fleets", nargs="+", default=["FD001"])
     commands.add_parser("drift").add_argument("--fleet", default="FD001")
     commands.add_parser("batch").add_argument("--fleet", default="FD001")
+    commands.add_parser("status")
     commands.add_parser("teardown")
     args = parser.parse_args()
 
@@ -260,6 +272,8 @@ def main() -> None:
                 f.write(f"drift={str(found).lower()}\n")
     elif args.command == "batch":
         batch(client, args.fleet)
+    elif args.command == "status":
+        status(client)
     else:
         teardown(client)
 
