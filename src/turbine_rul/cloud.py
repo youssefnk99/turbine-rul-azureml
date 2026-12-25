@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import tempfile
+import time
 from pathlib import Path
 
 from . import gate, rollout
@@ -108,10 +109,10 @@ def live_rmse(client, endpoint: str) -> dict[str, float]:
     return {k.removeprefix("rmse_"): float(v) for k, v in tags.items() if k.startswith("rmse_")}
 
 
-def ensure_endpoint(client, name: str) -> None:
+def ensure_endpoint(client, name: str, pause: float = 60) -> None:
     """Create the endpoint if needed. A failed creation is removed, then started again."""
     from azure.ai.ml import load_online_endpoint
-    from azure.core.exceptions import ResourceNotFoundError
+    from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 
     try:
         endpoint = client.online_endpoints.get(name)
@@ -124,7 +125,15 @@ def ensure_endpoint(client, name: str) -> None:
         client.online_endpoints.begin_delete(name=name).result()
     spec = load_online_endpoint(SPECS / "online-endpoint.yml")
     spec.name = name
-    client.online_endpoints.begin_create_or_update(spec).result()
+    for attempt in range(10):
+        try:
+            client.online_endpoints.begin_create_or_update(spec).result()
+            return
+        except HttpResponseError as error:
+            # Azure takes a few minutes to free the identity of a deleted endpoint.
+            if "Conflict" not in str(error) or attempt == 9:
+                raise
+            time.sleep(pause)
 
 
 def release(client, fleets: list[str], pause: float = 60) -> str | None:
@@ -158,7 +167,7 @@ def release(client, fleets: list[str], pause: float = 60) -> str | None:
         )
     )
 
-    ensure_endpoint(client, name)
+    ensure_endpoint(client, name, pause)
 
     def make_deployment(slot: str):
         spec = load_online_deployment(SPECS / "online-deployment.yml")

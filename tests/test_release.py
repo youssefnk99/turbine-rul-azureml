@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
-from azure.core.exceptions import ResourceNotFoundError
+from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 
 from turbine_rul import cloud, gate, rollout
 
@@ -46,6 +46,7 @@ class FakeAzure:
         self.invocations = 0
         self.network = State.ACTIVE
         self.endpoint_state = State.SUCCEEDED
+        self.conflicts = 0
         self.clusters = []
         self.workspace_name = "mlw"
         self.workspaces = SimpleNamespace(get=self._workspace)
@@ -110,6 +111,9 @@ class FakeAzure:
         return Done()
 
     def _save_endpoint(self, endpoint):
+        if self.conflicts:
+            self.conflicts -= 1
+            raise HttpResponseError("(FailedIdentityOperation) Status: 'Conflict'")
         self.traffic = dict(endpoint.traffic or {})
         self.endpoint_state = State.SUCCEEDED
         self.history.append(self.traffic)
@@ -196,7 +200,8 @@ def test_release_stops_when_the_network_is_not_ready():
 def test_failed_endpoint_is_created_again_unless_it_serves_traffic():
     empty = FakeAzure(traffic={})
     empty.endpoint_state = State.FAILED
-    cloud.ensure_endpoint(empty, "rul")
+    empty.conflicts = 2
+    cloud.ensure_endpoint(empty, "rul", pause=0)
     assert empty.deleted == ["rul"] and empty.traffic == {}
 
     serving = FakeAzure(traffic={"blue": 100})
