@@ -19,7 +19,7 @@ WRONG = [{**GOOD[0], "plan_maintenance": False}, GOOD[1]]
 PASSING = {"rmse": 12.5, "engines_due": 25, "due_found": 22}
 
 
-class NetworkStatus(str, Enum):
+class NetworkStatus(str, Enum):  # noqa: UP042, StrEnum prints differently
     """Same shape as the value returned by the Azure library."""
 
     ACTIVE = "Active"
@@ -78,6 +78,7 @@ class FakeAzure:
             raise ResourceNotFoundError("no cluster")
 
     def _submit(self, job):
+        assert job._validate().passed  # same check as the real library before sending
         self.job = job
         return SimpleNamespace(name="job-1")
 
@@ -176,6 +177,16 @@ def test_release_stops_when_the_network_is_not_ready():
     with pytest.raises(SystemExit, match="network is Inactive"):
         cloud.release(client, ["FD001"], pause=0)
     assert client.clusters == [] and client.registered == []
+
+
+def test_jobs_receive_the_requested_fleets():
+    train = cloud.training_job(["FD001", "FD002"])
+    drift = cloud.drift_job("FD002", trained_by="job-7")
+    assert train._validate().passed and drift._validate().passed
+    assert str(train._build_inputs()["fleets"]) == "FD001 FD002"
+    assert str(drift._build_inputs()["file"]) == "test_FD002.txt"
+    reference = drift._build_inputs()["reference"].path
+    assert reference == "azureml://jobs/job-7/outputs/release/paths/"
 
 
 def test_refused_model_is_neither_registered_nor_deployed():

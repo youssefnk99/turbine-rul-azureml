@@ -55,6 +55,23 @@ def prepare(client) -> None:
         client.compute.begin_create_or_update(compute).result()
 
 
+def training_job(fleets: list[str]):
+    from azure.ai.ml import load_job
+
+    changes = {"inputs.fleets": " ".join(fleets)}
+    return load_job(SPECS / "train-job.yml", params_override=[changes])
+
+
+def drift_job(fleet: str, trained_by: str):
+    from azure.ai.ml import load_job
+
+    changes = {
+        "inputs.file": f"test_{fleet}.txt",
+        "inputs.reference.path": f"azureml://jobs/{trained_by}/outputs/release/paths/",
+    }
+    return load_job(SPECS / "drift-job.yml", params_override=[changes])
+
+
 def run_job(client, job, output: str, folder: Path) -> tuple[str, Path]:
     """Run a job to the end and download one of its outputs."""
     name = client.jobs.create_or_update(job).name
@@ -89,14 +106,13 @@ def live_rmse(client, endpoint: str) -> dict[str, float]:
 
 def release(client, fleets: list[str], pause: float = 60) -> str | None:
     """Train in the cloud, apply the gate, register the model and roll it out."""
-    from azure.ai.ml import load_job, load_online_deployment, load_online_endpoint
+    from azure.ai.ml import load_online_deployment, load_online_endpoint
     from azure.ai.ml.constants import AssetTypes
     from azure.ai.ml.entities import Model
     from azure.core.exceptions import ResourceNotFoundError
 
     prepare(client)
-    job = load_job(SPECS / "train-job.yml")
-    job.inputs["fleets"] = " ".join(fleets)
+    job = training_job(fleets)
     with tempfile.TemporaryDirectory() as tmp:
         run, folder = run_job(client, job, "release", Path(tmp))
         evaluation = json.loads((folder / "evaluation.json").read_text())
@@ -142,16 +158,10 @@ def release(client, fleets: list[str], pause: float = 60) -> str | None:
 
 def drift_check(client, fleet: str) -> bool:
     """Compare a fleet with the training data of the live model."""
-    from azure.ai.ml import load_job
-
     tags = live_tags(client, endpoint_name())
     if not tags:
         raise RuntimeError("no model is live: nothing to compare with")
-    trained_by = tags["training_job"]
-
-    job = load_job(SPECS / "drift-job.yml")
-    job.inputs["file"] = f"test_{fleet}.txt"
-    job.inputs["reference"].path = f"azureml://jobs/{trained_by}/outputs/release/paths/"
+    job = drift_job(fleet, tags["training_job"])
     with tempfile.TemporaryDirectory() as tmp:
         _, folder = run_job(client, job, "report", Path(tmp))
         result = json.loads((folder / "drift_report.json").read_text())
