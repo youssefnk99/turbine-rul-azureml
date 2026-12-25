@@ -22,6 +22,10 @@ def saved(tmp_path_factory, nasa):
     return path
 
 
+def test_model_carries_the_package_azure_imports_to_serve_it(saved):
+    assert "azureml-ai-monitoring" in (saved / "requirements.txt").read_text()
+
+
 def test_late_predictions_cost_more_than_early_ones():
     assert nasa_score([50], [70]) > nasa_score([50], [30])
     assert nasa_score([50], [50]) == 0

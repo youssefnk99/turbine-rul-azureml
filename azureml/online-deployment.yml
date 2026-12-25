@@ -3,8 +3,8 @@ $schema: https://azuremlschemas.azureedge.net/latest/managedOnlineDeployment.sch
 name: blue
 endpoint_name: turbine-rul
 model: azureml:turbine-rul@latest
-# The machine of each slot is chosen in turbine_rul.cloud. One core is not enough:
-# the Azure image alone took 6 minutes to start on Standard_DS1_v2.
+# The machine of each slot is chosen in turbine_rul.cloud. With one core
+# (Standard_DS1_v2), the Azure image alone took 6 minutes to start.
 instance_type: Standard_DS2_v2
 instance_count: 1
 app_insights_enabled: true

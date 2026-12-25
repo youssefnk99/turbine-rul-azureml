@@ -95,6 +95,8 @@ def save(model: TurbineRUL, path: str | Path, example: pd.DataFrame) -> None:
         "numpy==1.26.4",
         "scipy==1.13.1",
         "setuptools<81",
+        # The program Azure adds in front of the model imports this package.
+        "azureml-ai-monitoring==1.0.0",
     ]
     mlflow.pyfunc.save_model(
         path=str(path),
