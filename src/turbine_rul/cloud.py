@@ -104,12 +104,30 @@ def live_rmse(client, endpoint: str) -> dict[str, float]:
     return {k.removeprefix("rmse_"): float(v) for k, v in tags.items() if k.startswith("rmse_")}
 
 
+def ensure_endpoint(client, name: str) -> None:
+    """Create the endpoint if needed. A failed creation is removed, then started again."""
+    from azure.ai.ml import load_online_endpoint
+    from azure.core.exceptions import ResourceNotFoundError
+
+    try:
+        endpoint = client.online_endpoints.get(name)
+    except ResourceNotFoundError:
+        endpoint = None
+    if endpoint is not None:
+        # An endpoint that serves traffic is never deleted here, whatever its state.
+        if endpoint.traffic or str(endpoint.provisioning_state).lower() != "failed":
+            return
+        client.online_endpoints.begin_delete(name=name).result()
+    spec = load_online_endpoint(SPECS / "online-endpoint.yml")
+    spec.name = name
+    client.online_endpoints.begin_create_or_update(spec).result()
+
+
 def release(client, fleets: list[str], pause: float = 60) -> str | None:
     """Train in the cloud, apply the gate, register the model and roll it out."""
-    from azure.ai.ml import load_online_deployment, load_online_endpoint
+    from azure.ai.ml import load_online_deployment
     from azure.ai.ml.constants import AssetTypes
     from azure.ai.ml.entities import Model
-    from azure.core.exceptions import ResourceNotFoundError
 
     prepare(client)
     job = training_job(fleets)
@@ -136,12 +154,7 @@ def release(client, fleets: list[str], pause: float = 60) -> str | None:
         )
     )
 
-    try:
-        client.online_endpoints.get(name)
-    except ResourceNotFoundError:
-        spec = load_online_endpoint(SPECS / "online-endpoint.yml")
-        spec.name = name
-        client.online_endpoints.begin_create_or_update(spec).result()
+    ensure_endpoint(client, name)
 
     def make_deployment(slot: str):
         spec = load_online_deployment(SPECS / "online-deployment.yml")

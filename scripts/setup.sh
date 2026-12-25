@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 
 echo "1/4 Azure services"
 for service in MachineLearningServices Storage KeyVault ContainerRegistry Insights \
-  OperationalInsights Consumption Network ManagedIdentity; do
+  OperationalInsights Consumption Network ManagedIdentity Compute PolicyInsights Cdn; do
   az provider register --namespace "Microsoft.$service" --wait
 done
 az extension show --name ml --output none 2>/dev/null || az extension add --name ml --yes
