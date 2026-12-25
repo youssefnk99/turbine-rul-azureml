@@ -73,6 +73,10 @@ def roll_out(
     before = client.online_endpoints.get(endpoint_name).traffic or {}
     old = live_slot(before)
     new = next(slot for slot in SLOTS if slot != old)
+    if before.get(new):  # an earlier rollout was interrupted halfway
+        _set_traffic(client, endpoint_name, {old: 100})
+    if new in {d.name for d in client.online_deployments.list(endpoint_name=endpoint_name)}:
+        client.online_deployments.begin_delete(name=new, endpoint_name=endpoint_name).result()
     try:
         client.online_deployments.begin_create_or_update(make_deployment(new)).result()
         _control(client, endpoint_name, new, request)
