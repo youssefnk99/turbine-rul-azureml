@@ -18,7 +18,11 @@ variable "prefix" {
 
 variable "github_repository" {
   type        = string
-  description = "owner/repository allowed to deploy"
+  description = "Repository allowed to deploy, with the permanent ids GitHub puts in its tokens"
+  validation {
+    condition     = can(regex("^[^/@]+@[0-9]+/[^/@]+@[0-9]+$", var.github_repository))
+    error_message = "Expected owner@owner_id/repository@repository_id."
+  }
 }
 
 variable "monthly_budget" {

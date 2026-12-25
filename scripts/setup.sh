@@ -32,7 +32,10 @@ az storage container create --name tfstate --account-name "$STATE_ACCOUNT" \
 TF_VAR_subscription_id=$(az account show --query id -o tsv)
 TF_VAR_budget_start=$(date -u +%Y-%m-01T00:00:00Z)
 export TF_VAR_subscription_id TF_VAR_budget_start
-export TF_VAR_prefix=$PREFIX TF_VAR_github_repository=$REPO TF_VAR_alert_email=$EMAIL
+# Names can be reused by someone else, ids cannot. GitHub signs its tokens with both.
+TF_VAR_github_repository=$(gh api "repos/$REPO" \
+  --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')
+export TF_VAR_github_repository TF_VAR_prefix=$PREFIX TF_VAR_alert_email=$EMAIL
 terraform -chdir=infra init -input=false \
   -backend-config="resource_group_name=$STATE_GROUP" \
   -backend-config="storage_account_name=$STATE_ACCOUNT" \
