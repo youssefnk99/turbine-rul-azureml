@@ -1,6 +1,7 @@
 """Release logic against a fake workspace. No Azure account is needed."""
 
 import json
+from enum import Enum
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,13 @@ GOOD = [
 ]
 WRONG = [{**GOOD[0], "plan_maintenance": False}, GOOD[1]]
 PASSING = {"rmse": 12.5, "engines_due": 25, "due_found": 22}
+
+
+class NetworkStatus(str, Enum):
+    """Same shape as the value returned by the Azure library."""
+
+    ACTIVE = "Active"
+    INACTIVE = "Inactive"
 
 
 class Done:
@@ -34,7 +42,7 @@ class FakeAzure:
         self.live_tags = live_tags or {}
         self.history, self.deployed, self.deleted, self.registered = [], [], [], []
         self.invocations = 0
-        self.network = "Active"
+        self.network = NetworkStatus.ACTIVE
         self.clusters = []
         self.workspace_name = "mlw"
         self.workspaces = SimpleNamespace(get=self._workspace)
@@ -164,8 +172,8 @@ def test_release_from_an_empty_workspace():
 
 def test_release_stops_when_the_network_is_not_ready():
     client = FakeAzure(traffic=None, evaluation=evaluation())
-    client.network = "Inactive"
-    with pytest.raises(SystemExit, match="managed network"):
+    client.network = NetworkStatus.INACTIVE
+    with pytest.raises(SystemExit, match="network is Inactive"):
         cloud.release(client, ["FD001"], pause=0)
     assert client.clusters == [] and client.registered == []
 

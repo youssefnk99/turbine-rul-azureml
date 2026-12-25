@@ -45,7 +45,8 @@ def prepare(client) -> None:
 
     network = client.workspaces.get(client.workspace_name).managed_network
     status = getattr(getattr(network, "status", None), "status", None)
-    if str(status).lower() != "active":
+    status = getattr(status, "value", status)  # Azure returns an enum member
+    if status != "Active":
         raise SystemExit(f"managed network is {status}: wait for the setup to finish, then retry")
     compute = load_compute(SPECS / "compute.yml")
     try:
