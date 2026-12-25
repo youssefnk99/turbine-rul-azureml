@@ -20,6 +20,21 @@ The second line is the reason for this project. The first model is good, then a 
 
 Retraining is not free: on the first fleet the new model finds 21 engines instead of 22.
 
+## Proven on Azure
+
+The whole cycle ran on a new Azure subscription on December 24 and 25, 2026, started from GitHub. Each line links to its public log.
+
+| Step | Result |
+|---|---|
+| [First release](https://github.com/youssefnk99/turbine-rul-azureml/actions/runs/51718816170) | Trained, accepted by the gate, registered and live in 36 minutes |
+| [Second fleet arrives](https://github.com/youssefnk99/turbine-rul-azureml/actions/runs/51723695166) | 16 signals moved, alarm raised, [issue opened](https://github.com/youssefnk99/turbine-rul-azureml/issues/1) |
+| [Retraining on both fleets](https://github.com/youssefnk99/turbine-rul-azureml/actions/runs/51724527987) | Traffic moved to the new model at 10, 50, then 100 %, old model removed, 45 minutes |
+| [Same check again](https://github.com/youssefnk99/turbine-rul-azureml/actions/runs/51730186836) | No signal moved, alarm off |
+
+The endpoint was then deleted to stop the cost. One command brings it back.
+
+Some problems only appeared on the real platform and are now covered by tests: Azure states returned under another name, job inputs changed in a way the library refuses, a package missing from the serving image, a storage address refused by the drift job, and a slot still occupied by a failed attempt.
+
 ## How it works
 
 ```mermaid
@@ -44,9 +59,9 @@ flowchart LR
 | Limits a model must respect, alone and against the live model | `src/turbine_rul/gate.py` |
 | Blue and green deployment with automatic return | `src/turbine_rul/rollout.py` |
 | Drift, compared at equal engine age | `src/turbine_rul/drift.py` |
-| Training, release, drift, batch and removal commands | `src/turbine_rul/cloud.py` |
+| Training, release, drift, status, batch and removal commands | `src/turbine_rul/cloud.py` |
 | Workspace with managed network, compute, registry, budget alert | `infra/` |
-| Checks, release, weekly drift check, removal | `.github/workflows/` |
+| Checks, release, weekly drift check, status, removal | `.github/workflows/` |
 
 ## Choices worth explaining
 
@@ -92,12 +107,13 @@ gh auth login --scopes workflow
 bash scripts/setup.sh <prefix> <owner/repository> <email>
 ```
 
-The network then needs about 30 minutes on the Azure side. After that:
+The network can need up to 30 minutes on the Azure side. After that:
 
 ```bash
 gh workflow run release -f fleets=FD001              # first model
 gh workflow run drift -f fleet=FD002                 # the new fleet raises an alarm
 gh workflow run release -f fleets="FD001 FD002"      # retrain and replace step by step
+gh workflow run status                               # state, traffic and last log lines
 gh workflow run teardown                             # delete the endpoint
 ```
 
@@ -111,3 +127,4 @@ To remove everything, run `az group delete --name rg-<prefix>` and the same for 
 * Three engines close to failure out of 25 are missed on the first fleet. A real plant would keep its usual inspections.
 * The live data of the drift check is replaced by the NASA test fleets.
 * The tests use a fake workspace for the release logic. They do not prove that a given subscription has the quota or the rights.
+* The batch command is written and its definition is checked, but it has not run on Azure yet.

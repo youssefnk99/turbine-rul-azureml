@@ -70,5 +70,5 @@ for environment in production monitoring; do
       --body "$(terraform -chdir=infra output -raw "$name")"
   done
 done
-echo "Ready. Wait about 30 minutes for the network, then:"
+echo "Ready. Wait for the network, up to 30 minutes, then:"
 echo "gh workflow run release --repo $REPO -f fleets=FD001"
