@@ -65,11 +65,15 @@ def _control(client, endpoint_name: str, slot: str, request: Path) -> None:
 
 
 def container_log(client, endpoint_name: str, slot: str) -> str:
-    """Last lines of the container, to see why a slot was refused."""
+    """The first error raised in the container, or its last lines when there is none."""
     try:
-        return client.online_deployments.get_logs(name=slot, endpoint_name=endpoint_name, lines=60)
+        log = client.online_deployments.get_logs(
+            name=slot, endpoint_name=endpoint_name, lines=5000
+        ).replace("\\n", "\n")
     except Exception as error:  # the first error matters more than a missing log
         return f"no container log for {slot}: {error}"
+    start = log.find("Traceback")
+    return log[-3000:] if start < 0 else log[start : start + 6000]
 
 
 def roll_out(
