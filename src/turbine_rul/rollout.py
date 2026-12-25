@@ -50,6 +50,14 @@ def _control(client, endpoint_name: str, slot: str, request: Path) -> None:
     check_answer(raw)
 
 
+def _container_log(client, endpoint_name: str, slot: str) -> str:
+    """Last lines of the container, to see why a slot was refused."""
+    try:
+        return client.online_deployments.get_logs(name=slot, endpoint_name=endpoint_name, lines=60)
+    except Exception as error:  # the first error matters more than a missing log
+        return f"no container log for {slot}: {error}"
+
+
 def roll_out(
     client,
     endpoint_name: str,
@@ -78,6 +86,7 @@ def roll_out(
     except Exception as error:
         if old:
             _set_traffic(client, endpoint_name, {old: 100})
+        print(_container_log(client, endpoint_name, new), flush=True)
         raise RolloutError(f"{new} refused, traffic stays on {old}: {error}") from error
     if old:
         client.online_deployments.begin_delete(name=old, endpoint_name=endpoint_name).result()

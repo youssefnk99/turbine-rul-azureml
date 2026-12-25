@@ -74,6 +74,7 @@ class FakeAzure:
             get=lambda name, endpoint_name: SimpleNamespace(model="azureml:turbine-rul:4"),
             begin_create_or_update=lambda d: (self.deployed.append(d), Done(d))[1],
             begin_delete=lambda name, endpoint_name: (self.deleted.append(name), Done())[1],
+            get_logs=lambda name, endpoint_name, lines: f"log of {name}",
         )
 
     def _workspace(self, name):
@@ -146,11 +147,12 @@ def test_replacement_goes_step_by_step_then_removes_the_old_slot():
     assert client.deleted == ["blue"]
 
 
-def test_wrong_decision_never_receives_traffic():
+def test_wrong_decision_never_receives_traffic(capsys):
     client = FakeAzure(traffic={"green": 100}, answers={1: WRONG})
     with pytest.raises(rollout.RolloutError):
         roll(client)
     assert client.history == [{"green": 100}] and client.deleted == []
+    assert "log of blue" in capsys.readouterr().out
 
 
 def test_failure_at_half_traffic_goes_back_to_the_old_model():
