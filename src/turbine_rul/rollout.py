@@ -37,6 +37,20 @@ def check_answer(raw: str) -> None:
         raise RolloutError(f"wrong decision on the control engines: {rows}")
 
 
+def when_free(action, pause: float, attempts: int = 20):
+    """Run an Azure operation, and wait while another one holds the same object."""
+    from azure.core.exceptions import HttpResponseError
+
+    for left in reversed(range(attempts)):
+        try:
+            return action()
+        except HttpResponseError as error:
+            if "Conflict" not in str(error) or not left:
+                raise
+            print("another operation is running, waiting", flush=True)
+            time.sleep(pause)
+
+
 def _set_traffic(client, endpoint_name: str, traffic: dict[str, int]) -> None:
     endpoint = client.online_endpoints.get(endpoint_name)
     endpoint.traffic = traffic
@@ -76,7 +90,12 @@ def roll_out(
     if before.get(new):  # an earlier rollout was interrupted halfway
         _set_traffic(client, endpoint_name, {old: 100})
     if new in {d.name for d in client.online_deployments.list(endpoint_name=endpoint_name)}:
-        client.online_deployments.begin_delete(name=new, endpoint_name=endpoint_name).result()
+        when_free(
+            lambda: client.online_deployments.begin_delete(
+                name=new, endpoint_name=endpoint_name
+            ).result(),
+            pause,
+        )
     try:
         client.online_deployments.begin_create_or_update(make_deployment(new)).result()
         _control(client, endpoint_name, new, request)
