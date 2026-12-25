@@ -33,6 +33,11 @@ def connect():
     )
 
 
+def text(state) -> str:
+    """Azure returns states as plain text or as enum members, depending on the object."""
+    return str(getattr(state, "value", state))
+
+
 def endpoint_name() -> str:
     # Endpoint names are unique inside an Azure region.
     return os.environ.get("ENDPOINT_NAME", "turbine-rul")
@@ -44,8 +49,7 @@ def prepare(client) -> None:
     from azure.core.exceptions import ResourceNotFoundError
 
     network = client.workspaces.get(client.workspace_name).managed_network
-    status = getattr(getattr(network, "status", None), "status", None)
-    status = getattr(status, "value", status)  # Azure returns an enum member
+    status = text(getattr(getattr(network, "status", None), "status", None))
     if status != "Active":
         raise SystemExit(f"managed network is {status}: wait for the setup to finish, then retry")
     compute = load_compute(SPECS / "compute.yml")
@@ -76,7 +80,7 @@ def run_job(client, job, output: str, folder: Path) -> tuple[str, Path]:
     """Run a job to the end and download one of its outputs."""
     name = client.jobs.create_or_update(job).name
     client.jobs.stream(name)
-    status = client.jobs.get(name).status
+    status = text(client.jobs.get(name).status)
     if status != "Completed":
         raise RuntimeError(f"job {name} ended with status {status}")
     client.jobs.download(name, download_path=str(folder), output_name=output)
@@ -115,7 +119,7 @@ def ensure_endpoint(client, name: str) -> None:
         endpoint = None
     if endpoint is not None:
         # An endpoint that serves traffic is never deleted here, whatever its state.
-        if endpoint.traffic or str(endpoint.provisioning_state).lower() != "failed":
+        if endpoint.traffic or text(endpoint.provisioning_state) != "Failed":
             return
         client.online_endpoints.begin_delete(name=name).result()
     spec = load_online_endpoint(SPECS / "online-endpoint.yml")

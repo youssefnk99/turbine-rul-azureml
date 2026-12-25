@@ -19,11 +19,13 @@ WRONG = [{**GOOD[0], "plan_maintenance": False}, GOOD[1]]
 PASSING = {"rmse": 12.5, "engines_due": 25, "due_found": 22}
 
 
-class NetworkStatus(str, Enum):  # noqa: UP042, StrEnum prints differently
-    """Same shape as the value returned by the Azure library."""
+class State(str, Enum):  # noqa: UP042, StrEnum prints differently
+    """Same shape as the states returned by the Azure library."""
 
     ACTIVE = "Active"
     INACTIVE = "Inactive"
+    SUCCEEDED = "Succeeded"
+    FAILED = "Failed"
 
 
 class Done:
@@ -42,8 +44,8 @@ class FakeAzure:
         self.live_tags = live_tags or {}
         self.history, self.deployed, self.deleted, self.registered = [], [], [], []
         self.invocations = 0
-        self.network = NetworkStatus.ACTIVE
-        self.endpoint_state = "Succeeded"
+        self.network = State.ACTIVE
+        self.endpoint_state = State.SUCCEEDED
         self.clusters = []
         self.workspace_name = "mlw"
         self.workspaces = SimpleNamespace(get=self._workspace)
@@ -109,7 +111,7 @@ class FakeAzure:
 
     def _save_endpoint(self, endpoint):
         self.traffic = dict(endpoint.traffic or {})
-        self.endpoint_state = "Succeeded"
+        self.endpoint_state = State.SUCCEEDED
         self.history.append(self.traffic)
         return Done(endpoint)
 
@@ -185,7 +187,7 @@ def test_release_from_an_empty_workspace():
 
 def test_release_stops_when_the_network_is_not_ready():
     client = FakeAzure(traffic=None, evaluation=evaluation())
-    client.network = NetworkStatus.INACTIVE
+    client.network = State.INACTIVE
     with pytest.raises(SystemExit, match="network is Inactive"):
         cloud.release(client, ["FD001"], pause=0)
     assert client.clusters == [] and client.registered == []
@@ -193,12 +195,12 @@ def test_release_stops_when_the_network_is_not_ready():
 
 def test_failed_endpoint_is_created_again_unless_it_serves_traffic():
     empty = FakeAzure(traffic={})
-    empty.endpoint_state = "Failed"
+    empty.endpoint_state = State.FAILED
     cloud.ensure_endpoint(empty, "rul")
     assert empty.deleted == ["rul"] and empty.traffic == {}
 
     serving = FakeAzure(traffic={"blue": 100})
-    serving.endpoint_state = "Failed"
+    serving.endpoint_state = State.FAILED
     cloud.ensure_endpoint(serving, "rul")
     assert serving.deleted == [] and serving.traffic == {"blue": 100}
 
