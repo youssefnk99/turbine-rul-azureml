@@ -101,7 +101,7 @@ gh workflow run release -f fleets="FD001 FD002"      # retrain and replace step 
 gh workflow run teardown                             # delete the endpoint
 ```
 
-The endpoint is billed as long as it exists, even without a request. The managed network requires a Premium image registry, about 1.70 USD per day. The training cluster goes down to zero. Everything fits in the 6 DSv2 cores of a small subscription: 2 for the training machine and 2 for each of the two slots during a replacement.
+The endpoint is billed as long as it exists, even without a request. The managed network requires a Premium image registry, about 1.70 USD per day. The training cluster goes down to zero. Everything fits in a new subscription, limited to 6 DSv2 cores and 4 DASv4 cores: 2 for the training machine and 4 for each slot, spare machine included. The two slots use different families for that reason.
 
 To remove everything, run `az group delete --name rg-<prefix>` and the same for `rg-<prefix>-state`.
 

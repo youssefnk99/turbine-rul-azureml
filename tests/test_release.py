@@ -258,18 +258,23 @@ def test_azure_definitions_follow_the_official_schemas():
 
 
 def test_a_replacement_fits_in_a_small_subscription():
-    """New subscriptions often stop at 6 cores for one family of machines."""
+    """Core limits per family read on a new subscription."""
     from math import ceil
 
     from azure.ai.ml import load_compute, load_online_deployment
 
-    cores = {"standard_ds1_v2": 1, "standard_ds2_v2": 2}
+    limits = {"DSv2": 6, "DASv4": 4}
+    sizes = {"Standard_DS2_v2": ("DSv2", 2), "Standard_D2as_v4": ("DASv4", 2)}
     training = load_compute("azureml/compute.yml")
-    slot = load_online_deployment("azureml/online-deployment.yml")
+    family, cores = sizes[training.size]
+    used = {family: training.max_instances * cores}
     # Azure reserves 20 % more machines than requested for an online deployment.
-    per_slot = ceil(1.2 * slot.instance_count) * cores[slot.instance_type.lower()]
-    total = training.max_instances * cores[training.size.lower()] + 2 * per_slot
-    assert total <= 6
+    machines = ceil(1.2 * load_online_deployment("azureml/online-deployment.yml").instance_count)
+    assert set(cloud.MACHINES) == set(rollout.SLOTS)
+    for machine in cloud.MACHINES.values():
+        family, cores = sizes[machine]
+        used[family] = used.get(family, 0) + machines * cores
+    assert all(used[family] <= limits[family] for family in used)
 
 
 def test_cloud_and_local_use_the_same_packages():

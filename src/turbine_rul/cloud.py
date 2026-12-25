@@ -21,6 +21,9 @@ from . import gate, rollout
 ROOT = Path(__file__).resolve().parents[2]
 SPECS = ROOT / "azureml"
 MODEL = "turbine-rul"
+# Azure limits the cores of each family of machines. During a replacement both slots
+# run at once, so each one uses its own family and fits in a small subscription.
+MACHINES = {"blue": "Standard_DS2_v2", "green": "Standard_D2as_v4"}
 
 
 def connect():
@@ -174,6 +177,7 @@ def release(client, fleets: list[str], pause: float = 60) -> str | None:
         spec = load_online_deployment(SPECS / "online-deployment.yml")
         spec.name, spec.endpoint_name = slot, name
         spec.model = f"azureml:{MODEL}:{model.version}"
+        spec.instance_type = MACHINES[slot]
         return spec
 
     slot = rollout.roll_out(
