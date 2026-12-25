@@ -252,7 +252,12 @@ def test_jobs_receive_the_requested_fleets():
     assert str(train._build_inputs()["fleets"]) == "FD001 FD002"
     assert str(drift._build_inputs()["file"]) == "test_FD002.txt"
     reference = drift._build_inputs()["reference"].path
-    assert reference == "azureml://jobs/job-7/outputs/release/paths/"
+    assert reference == "azureml://datastores/workspaceblobstore/paths/azureml/job-7/release/"
+
+
+def test_weekly_check_is_quiet_when_the_service_is_closed(capsys):
+    assert cloud.drift_check(FakeAzure(traffic=None), "FD001") is False
+    assert "no model is live" in capsys.readouterr().out
 
 
 def test_refused_model_is_neither_registered_nor_deployed():

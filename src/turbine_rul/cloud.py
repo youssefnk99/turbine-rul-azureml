@@ -75,7 +75,9 @@ def drift_job(fleet: str, trained_by: str):
 
     changes = {
         "inputs.file": f"test_{fleet}.txt",
-        "inputs.reference.path": f"azureml://jobs/{trained_by}/outputs/release/paths/",
+        # Where Azure keeps the outputs of a job. Inputs do not accept a job address.
+        "inputs.reference.path": "azureml://datastores/workspaceblobstore/paths/"
+        f"azureml/{trained_by}/release/",
     }
     return load_job(SPECS / "drift-job.yml", params_override=[changes])
 
@@ -183,7 +185,8 @@ def drift_check(client, fleet: str) -> bool:
     """Compare a fleet with the training data of the live model."""
     tags = live_tags(client, endpoint_name())
     if not tags:
-        raise RuntimeError("no model is live: nothing to compare with")
+        print("no model is live: nothing to compare with")
+        return False
     job = drift_job(fleet, tags["training_job"])
     with tempfile.TemporaryDirectory() as tmp:
         _, folder = run_job(client, job, "report", Path(tmp))
